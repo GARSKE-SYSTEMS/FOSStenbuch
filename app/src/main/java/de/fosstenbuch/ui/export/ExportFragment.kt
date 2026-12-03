@@ -1,16 +1,16 @@
 package de.fosstenbuch.ui.export
 
-import android.app.Dialog
 import android.content.res.ColorStateList
 import android.os.Bundle
 import android.view.View
 import android.widget.CompoundButton
+import androidx.core.os.bundleOf
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
+import androidx.navigation.fragment.findNavController
 import com.google.android.material.chip.Chip
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import de.fosstenbuch.R
 import de.fosstenbuch.databinding.FragmentExportBinding
 import de.fosstenbuch.logic.Fmt
@@ -21,7 +21,6 @@ import de.fosstenbuch.ui.common.confirm
 import de.fosstenbuch.ui.common.hexColor
 import de.fosstenbuch.ui.common.pickDate
 import de.fosstenbuch.ui.common.setDropdown
-import de.fosstenbuch.ui.common.shareFile
 import de.fosstenbuch.ui.common.toast
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -32,15 +31,13 @@ import java.time.ZoneId
 import java.util.Date
 
 /**
- * Datenexport: Filter wählen, Datei (CSV, PDF, ausführliches PDF) im Hintergrund erzeugen und teilen.
+ * Datenexport: Filter wählen, Datei (CSV, PDF, ausführliches PDF) im Hintergrund erzeugen und in der
+ * Vorschau ([ExportPreviewFragment]) zeigen, von dort speichern oder teilen.
  * Der Zustand liegt im [ExportViewModel]; die Ansicht zeigt ihn nur an und meldet Änderungen zurück.
  */
 class ExportFragment : Fragment(R.layout.fragment_export) {
 
     private val vm: ExportViewModel by viewModels()
-
-    /** Die offene Rückfrage "Als exportiert markieren?" – nur, um sie nicht doppelt zu zeigen */
-    private var markDialog: Dialog? = null
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val b = FragmentExportBinding.bind(view)
@@ -134,38 +131,22 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
             b.progress.isVisible = busy
         }
 
-        // Endet der Export, während der Bildschirm nicht sichtbar ist, wird beim Zurückkehren geteilt
+        // Endet der Export, während der Bildschirm nicht sichtbar ist, öffnet sich die Vorschau beim Zurückkehren
         collect(vm.result) { result ->
             if (result == null) return@collect
             vm.result.value = null
             result.onSuccess { done ->
-                requireContext().shareFile(done.file, done.mime, getString(R.string.export_share_title))
-                // Der Teilen-Dialog meldet nicht, ob die Datei wirklich gespeichert oder versendet wurde.
-                // Würde sofort markiert, fehlten die Fahrten nach einem Abbruch in jedem "Nur neue"-Export.
-                if (done.markIds.isNotEmpty()) vm.askMark(done.markIds)
+                // Direkt statt über navigate(): Dessen Doppel-Tipp-Sperre würde das Ergebnis hier stillschweigend verwerfen
+                findNavController().navigate(
+                    R.id.navigation_export_preview,
+                    bundleOf(
+                        ExportPreviewViewModel.ARG_PATH to done.file.path,
+                        ExportPreviewViewModel.ARG_MIME to done.mime,
+                        ExportPreviewViewModel.ARG_MARK to done.markIds
+                    )
+                )
             }.onFailure { toast(getString(R.string.export_error, it.message.orEmpty())) }
         }
-
-        // Die Rückfrage hängt am Zustand im ViewModel, nicht am Dialog: Wird die Activity neu erzeugt,
-        // während der Nutzer in der Ziel-App ist (Drehen, Dunkelmodus, Prozess-Tod), erscheint sie wieder
-        collect(vm.pendingMark) { ids ->
-            if (ids.isEmpty() || markDialog?.isShowing == true) return@collect
-            markDialog = MaterialAlertDialogBuilder(requireContext())
-                .setTitle(R.string.export_mark_title)
-                .setMessage(resources.getQuantityString(R.plurals.export_mark_message, ids.size, ids.size))
-                .setPositiveButton(R.string.export_mark_yes) { _, _ -> vm.answerMark(true) }
-                .setNegativeButton(R.string.export_mark_no) { _, _ -> vm.answerMark(false) }
-                .setOnCancelListener { vm.answerMark(false) } // Zurück-Taste oder Tippen daneben = Nein
-                .show()
-        }
-    }
-
-    override fun onDestroyView() {
-        // Nur das Fenster schließen (löst keinen Abbruch aus): Die Rückfrage bleibt offen und
-        // wird von der neuen Ansicht erneut gezeigt
-        markDialog?.dismiss()
-        markDialog = null
-        super.onDestroyView()
     }
 
     /**
