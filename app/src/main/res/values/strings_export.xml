@@ -21,4 +21,19 @@
     <string name="export_mark_yes">Markieren</string>
     <string name="export_mark_no">Nicht markieren</string>
     <string name="export_mark_failed">Die Fahrten konnten nicht als exportiert markiert werden</string>
+
+    <!-- Export-Vorschau -->
+    <string name="title_export_preview">Vorschau</string>
+    <string name="export_share">Teilen</string>
+    <string name="export_preview_page">Seite %1$d von %2$d</string>
+    <string name="cd_pdf_preview">PDF-Vorschau</string>
+    <string name="export_preview_failed">Vorschau nicht möglich (%s). Die Datei lässt sich trotzdem speichern und teilen.</string>
+    <string name="export_file_missing">Die Exportdatei ist nicht mehr vorhanden. Bitte erneut exportieren.</string>
+    <string name="export_saved">Datei gespeichert</string>
+    <plurals name="export_saved_marked">
+        <item quantity="one">Datei gespeichert, %d Fahrt als exportiert markiert</item>
+        <item quantity="other">Datei gespeichert, %d Fahrten als exportiert markiert</item>
+    </plurals>
+    <string name="export_save_failed">Speichern fehlgeschlagen: %s</string>
+    <string name="export_save_no_target">Zieldatei konnte nicht geöffnet werden</string>
 </resources>

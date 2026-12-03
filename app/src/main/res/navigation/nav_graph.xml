@@ -35,6 +35,11 @@
         android:id="@+id/navigation_export"
         android:name="de.fosstenbuch.ui.export.ExportFragment"
         android:label="@string/title_export" />
+    <!-- Bundle: "path", "mime", "mark" (siehe ExportPreviewViewModel) -->
+    <fragment
+        android:id="@+id/navigation_export_preview"
+        android:name="de.fosstenbuch.ui.export.ExportPreviewFragment"
+        android:label="@string/title_export_preview" />
 
     <!-- Stammdaten -->
     <fragment

@@ -4,11 +4,9 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
-import androidx.room.withTransaction
 import de.fosstenbuch.R
 import de.fosstenbuch.data.Settings
 import de.fosstenbuch.data.dao
-import de.fosstenbuch.data.db
 import de.fosstenbuch.logic.Backup
 import de.fosstenbuch.logic.Keys
 import de.fosstenbuch.logic.export.Export
@@ -17,10 +15,8 @@ import de.fosstenbuch.logic.export.Format
 import de.fosstenbuch.logic.export.Options
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
@@ -35,12 +31,15 @@ import java.io.File
 /**
  * Filter und Export-Zustand des Exportbildschirms. Ein ViewModel ist hier nötig, damit ein
  * laufender Export (bei vielen Fahrten einige Sekunden) Drehen und Bildschirmwechsel übersteht.
- * Optionen und offene Rückfrage liegen zusätzlich im [SavedStateHandle], damit sie auch einen
- * Prozess-Tod überstehen (z.B. während der Nutzer in der Ziel-App des Teilen-Dialogs ist).
+ * Die Optionen liegen zusätzlich im [SavedStateHandle], damit sie auch einen Prozess-Tod überstehen.
+ * Speichern, Teilen und die Rückfrage "Als exportiert markieren?" übernimmt die Vorschau ([ExportPreviewViewModel]).
  */
 class ExportViewModel(private val app: Application, private val state: SavedStateHandle) : AndroidViewModel(app) {
 
-    /** Ergebnis eines Exports: die Datei und die Fahrten, die danach als exportiert markiert werden sollen */
+    /**
+     * Ergebnis eines Exports: die Datei und die Fahrten, die nach dem Speichern bzw. Teilen als exportiert markiert
+     * werden sollen (als LongArray, das hält das gesicherte Bundle der Vorschau auch bei vielen Fahrten klein)
+     */
     class Done(val file: File, val mime: String, val markIds: LongArray)
 
     private val dao = app.dao
@@ -69,12 +68,6 @@ class ExportViewModel(private val app: Application, private val state: SavedStat
 
     /** Ergebnis des letzten Exports; der Bildschirm verarbeitet es und setzt es wieder auf null */
     val result = MutableStateFlow<Result<Done>?>(null)
-
-    /**
-     * Fahrten der geteilten Datei, für die die Rückfrage "Als exportiert markieren?" noch offen ist
-     * (leer = keine). Als LongArray, das hält das gesicherte Bundle auch bei vielen Fahrten klein.
-     */
-    val pendingMark: StateFlow<LongArray> = state.getStateFlow(KEY_MARK, LongArray(0))
 
     init {
         options.onEach { state[KEY_OPTIONS] = it }.launchIn(viewModelScope)
@@ -127,36 +120,8 @@ class ExportViewModel(private val app: Application, private val state: SavedStat
         }
     }
 
-    /** Merkt die Fahrten einer gerade geteilten Datei für die Rückfrage vor */
-    fun askMark(ids: LongArray) {
-        state[KEY_MARK] = ids
-    }
-
-    /** Beantwortet die Rückfrage: bei [mark] die vorgemerkten Fahrten als exportiert markieren */
-    fun answerMark(mark: Boolean) {
-        val ids = pendingMark.value
-        state[KEY_MARK] = LongArray(0)
-        if (!mark || ids.isEmpty()) return
-        viewModelScope.launch {
-            // NonCancellable: Verlässt der Nutzer direkt danach den Bildschirm, würde die Transaktion
-            // sonst abgebrochen (Rollback) und die Fahrten blieben unmarkiert
-            withContext(NonCancellable) {
-                try {
-                    // In Blöcken, weil SQLite bis Android 11 max. 999 Parameter erlaubt
-                    app.db.withTransaction { ids.asList().chunked(500).forEach { dao.markExported(it) } }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    state[KEY_MARK] = ids // Rückfrage erneut zeigen, so lässt sich das Markieren nachholen
-                    result.value = Result.failure(IllegalStateException(app.getString(R.string.export_mark_failed), e))
-                }
-            }
-        }
-    }
-
     private companion object {
         const val KEY_OPTIONS = "options"
-        const val KEY_MARK = "pendingMark"
         val LEGACY_EXT = setOf("csv", "pdf")
     }
 }
