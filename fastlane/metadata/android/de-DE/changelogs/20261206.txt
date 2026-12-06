@@ -1,0 +1,5 @@
+Export mit Vorschau:
+• Nach dem Export öffnet sich eine Vorschau statt direkt des Teilen-Dialogs
+• PDF mit Wischen, Zwei-Finger-Zoom, Doppeltipp und Seitenanzeige; CSV als Tabelle
+• Datei direkt speichern („Speichern unter“) oder teilen
+• Nach dem Speichern wird der Export gleich als exportiert markiert, nach dem Teilen weiterhin auf Nachfrage

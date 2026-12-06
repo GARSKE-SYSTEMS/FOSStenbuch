@@ -1,0 +1,5 @@
+Export with preview:
+• After exporting, a preview opens instead of the share dialog
+• PDF with swipe, pinch-to-zoom, double-tap and page indicator; CSV as a table
+• Save the file directly ("Save as") or share it
+• Saving marks the export as exported right away; sharing still asks
